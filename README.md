@@ -30,6 +30,12 @@ actup --full
 # Apply all available updates.
 actup --full --apply
 
+# Pin actions to the latest release commit and refresh tracked pins.
+actup --pin --apply
+
+# Also update untracked commit hashes and add version comments.
+actup --pin --force --apply
+
 # Check a single workflow file instead of .github/workflows.
 actup --file .github/workflows/release.yml
 ```
@@ -44,5 +50,7 @@ Use `actup --help` to view all command options.
 - Versions are resolved from each action's latest GitHub release.
 - The default mode updates references to major tags such as `v4`.
 - `--full` uses the complete release version, such as `v4.2.1`.
-- Local actions and non-semantic version references, such as branches and commit hashes, are left unchanged.
+- `--pin` writes the full commit SHA and release tag, for example `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`. Run `--pin` again to update these pins, including minor and patch releases.
+- `--pin` leaves existing commit hashes alone unless their comment starts with a version. Use `--pin --force` to move untracked full hashes to the latest release and add the version comment, even when the hash is already current.
+- Without `--pin`, commit hashes are left unchanged. Local actions and branches are always skipped.
 - Files are written only when `--apply` is provided.

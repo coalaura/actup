@@ -13,6 +13,8 @@ import (
 type Options struct {
 	Apply bool
 	Full  bool
+	Pin   bool
+	Force bool
 	File  string
 }
 
@@ -61,6 +63,16 @@ func NewCLI() *cli.Command {
 				Usage:       "include minor and patch version updates",
 				Destination: &options.Full,
 			},
+			&cli.BoolFlag{
+				Name:        "pin",
+				Usage:       "pin actions to the latest release commit and track the version in a comment",
+				Destination: &options.Pin,
+			},
+			&cli.BoolFlag{
+				Name:        "force",
+				Usage:       "with --pin, also update commit hashes without a version comment",
+				Destination: &options.Force,
+			},
 			&cli.StringFlag{
 				Name:        "file",
 				Aliases:     []string{"f"},
@@ -79,17 +91,21 @@ func NewCLI() *cli.Command {
 }
 
 func Run(ctx context.Context, options Options) error {
+	if options.Force && !options.Pin {
+		return errors.New("--force requires --pin")
+	}
+
 	err := log.Infoln("checking workflow actions")
 	if err != nil {
 		return err
 	}
 
-	workflows, err := ReadWorkflows(options.File)
+	workflows, err := ReadWorkflows(options)
 	if err != nil {
 		return fmt.Errorf("read workflows: %w", err)
 	}
 
-	latest, err := FetchLatestReleases(ctx, workflows)
+	latest, err := FetchLatestReleases(ctx, workflows, options.Pin)
 	if err != nil {
 		return fmt.Errorf("fetch latest releases: %w", err)
 	}
@@ -151,9 +167,10 @@ func writeWorkflow(workflow *Workflow, changes []Change, applied bool) error {
 
 	for actionIndex := range workflow.Actions {
 		action := &workflow.Actions[actionIndex]
+		current := formatReference(action.Ref, action.Tag)
 
-		if changeIndex >= len(changes) || changes[changeIndex].Start != action.Start {
-			err = log.Subf("%s@%s\n", action.Name, action.Version)
+		if changeIndex >= len(changes) || changes[changeIndex].Action != action {
+			err = log.Subf("%s@%s\n", action.Name, current)
 			if err != nil {
 				return fmt.Errorf("write action: %w", err)
 			}
@@ -171,13 +188,23 @@ func writeWorkflow(workflow *Workflow, changes []Change, applied bool) error {
 			color = minimal.AnsiSuccess
 		}
 
-		err = log.Subf("%s%s@%s -> %s\n", color, action.Name, action.Version, change.Latest)
+		latest := formatReference(change.Latest, change.LatestTag)
+
+		err = log.Subf("%s%s@%s -> %s\n", color, action.Name, current, latest)
 		if err != nil {
 			return fmt.Errorf("write action update: %w", err)
 		}
 	}
 
 	return nil
+}
+
+func formatReference(ref, tag string) string {
+	if tag == "" {
+		return ref
+	}
+
+	return ref + " # " + tag
 }
 
 func plural(count int, singular, plural string) string {
